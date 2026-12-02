@@ -37,11 +37,11 @@ reportRouter.get('/api/report/:sessionId/html', asyncHandler(async (req, res) =>
 
   const reviews = await loadReviews(sessionId);
   const journeyRuns = await loadJourneyRunsForSession(sessionId);
-  const { report, allCollected, contrastViolations, journeyAnnex } = toPublicReportData(
+  const { report, allCollected, contrastViolations, review, journeyAnnex } = toPublicReportData(
     buildReportFromSession(session, reviews, journeyRuns),
     sessionId,
   );
-  const html = renderReportHtml({ report, allCollected, contrastViolations, journeyAnnex });
+  const html = renderReportHtml({ report, allCollected, contrastViolations, review, journeyAnnex });
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data: https: http:; base-uri 'none'; form-action 'none'");
   res.send(html);
@@ -58,14 +58,14 @@ reportRouter.get('/api/report/:sessionId/pdf', asyncHandler(async (req, res) => 
 
   const reviews = await loadReviews(sessionId);
   const journeyRuns = await loadJourneyRunsForSession(sessionId);
-  const { report, allCollected, contrastViolations, journeyAnnex } = toPublicReportData(
+  const { report, allCollected, contrastViolations, review, journeyAnnex } = toPublicReportData(
     buildReportFromSession(session, reviews, journeyRuns),
     sessionId,
   );
-  const reportData = { report, allCollected, contrastViolations, journeyAnnex };
-  // The cache key is derived from the public report content, so journey runs
-  // and their human decisions invalidate the PDF without manual cleanup.
-  const pdfCacheVersion = createPdfCacheVersion(reportData, 'tables-annex-v2');
+  const reportData = { report, allCollected, contrastViolations, review, journeyAnnex };
+  // Public proofs, human decisions and their history are part of the export:
+  // changing any of them must invalidate a previously generated PDF.
+  const pdfCacheVersion = createPdfCacheVersion(reportData, 'evidence-review-v3');
   const existingPath = await getPdfPathIfExists(sessionId, session.startedAt, pdfCacheVersion);
   if (existingPath) {
     res.setHeader('Content-Type', 'application/pdf');

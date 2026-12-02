@@ -258,6 +258,8 @@ describe('renderReportHtml', () => {
               observedAt: '2026-10-20T00:00:10.000Z',
               title: 'Accueil',
               evidence: [{
+                source: 'keyboard',
+                requiresHumanReview: true,
                 selector: '#slider',
                 html: '<button id="slider">Slider</button>',
                 resultId: 'result-journey-1',
@@ -316,6 +318,7 @@ describe('renderReportHtml', () => {
               comment: 'Le focus est masqué.',
               reviewedAt: '2026-10-20T00:02:00.000Z',
             }],
+            decisionHistory: [{ stepId: 'step-1', evidenceIndex: 0, criterionId: '10.7', status: 'compliant', comment: 'Ancienne décision révisée', reviewedAt: '2026-10-20T00:01:30.000Z' }],
           },
         }],
       },
@@ -340,7 +343,43 @@ describe('renderReportHtml', () => {
     expect(html).toContain('000-step-1.png');
     expect(html).toContain('Non conforme');
     expect(html).toContain('Le focus est masqué.');
+    expect(html).toContain('Observation de transition clavier');
+    expect(html).toContain('Historique des décisions remplacées');
+    expect(html).toContain('Ancienne décision révisée');
+    expect(html).toContain('2026-10-20T00:01:30.000Z');
     expect(html).toContain('<details open');
+  });
+
+  it('exporte les preuves candidates, la décision humaine et son historique par page sans mélanger les identités', () => {
+    const html = renderReportHtml({
+      report: makeReport(),
+      review: {
+        pages: [{ url: 'https://example.com/audit', pageId: 'page-one', criteria: [{ rgaaId: '13.3', title: 'Documents', humanStatus: 'non_compliant', comment: 'Document à corriger <script>', reviewedAt: '2026-12-02T10:00:00Z', evidence: [{ proofId: 'proof-page-one-document-0', kind: 'candidate', source: 'specialized', state: 'observed', elementIndex: 0, selector: '#document', html: '', description: 'Document candidat', proof: ['MIME application/pdf'], limits: ['Fichier non analysé'], humanChecks: ['Lire le document'] }] }] }],
+        decisionHistory: [
+          { pageUrl: 'https://example.com/audit', pageId: 'page-one', criterionId: '13.3', status: 'not_tested', comment: 'Ancienne décision document', reviewedAt: null },
+          { pageUrl: 'https://example.com/audit', pageId: 'page-two', criterionId: '13.3', status: 'compliant', comment: 'Autre identité privée', reviewedAt: null },
+        ],
+      },
+    });
+    expect(html).toContain('data-testid="human-review"');
+    expect(html).toContain('proof-page-one-document-0');
+    expect(html).toContain('Non conforme');
+    expect(html).toContain('Document à corriger &lt;script&gt;');
+    expect(html).toContain('MIME application/pdf');
+    expect(html).toContain('Inventaire spécialisé — Signal observé — Élément 1');
+    expect(html).toContain('Fichier non analysé');
+    expect(html).toContain('Lire le document');
+    expect(html).toContain('Ancienne décision document');
+    expect(html).not.toContain('Autre identité privée');
+  });
+
+  it.each(['observed', 'not_applicable'])('garde la preuve candidate %s séparée de la décision humaine non testée', (state) => {
+    const html = renderReportHtml({ report: makeReport(), review: { pages: [{ url: 'https://example.com', criteria: [{ rgaaId: '1.4', title: 'CAPTCHA candidat', humanStatus: 'not_tested', comment: '', reviewedAt: null, evidence: [{ proofId: 'candidate-proof', kind: 'candidate', source: 'images', state, elementIndex: 2, selector: '#captcha', html: '', description: 'Preuve candidate' }] }] }] } });
+    const reviewSection = html.slice(html.indexOf('data-testid="human-review"'));
+    expect(reviewSection).toContain('Décision humaine : Non testé');
+    expect(reviewSection).toContain('Élément 3');
+    expect(reviewSection).not.toContain('Décision humaine : Conforme');
+    if (state === 'not_applicable') expect(reviewSection).toContain('Non-applicabilité candidate à confirmer');
   });
 
   it('affiche l’annexe formulaires dans le rapport HTML', () => {

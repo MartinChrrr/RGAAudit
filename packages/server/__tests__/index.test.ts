@@ -73,7 +73,7 @@ import { app } from '../index';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCreatePdfCacheVersion.mockReturnValue('tables-annex-v2-test');
+  mockCreatePdfCacheVersion.mockReturnValue('evidence-review-v3-test');
   mockSummarizeCoverage.mockReturnValue({
     total: 0,
     integrated: 0,
@@ -464,9 +464,9 @@ describe('GET /api/report/:sessionId/pdf', () => {
     expect(res.headers['content-disposition']).toContain('rapport-rgaa-pdf-test-session.pdf');
     expect(mockCreatePdfCacheVersion).toHaveBeenCalledWith(
       expect.objectContaining({ report: expect.any(Object), allCollected: expect.any(Array) }),
-      'tables-annex-v2',
+      'evidence-review-v3',
     );
-    expect(mockGeneratePDF).toHaveBeenCalledWith(expect.objectContaining({ cacheVersion: 'tables-annex-v2-test' }));
+    expect(mockGeneratePDF).toHaveBeenCalledWith(expect.objectContaining({ cacheVersion: 'evidence-review-v3-test' }));
   });
 
   it('retourne 404 si session introuvable', async () => {
@@ -493,5 +493,85 @@ describe('GET /api/report/:sessionId/pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/pdf');
     expect(mockGeneratePDF).not.toHaveBeenCalled();
+  });
+});
+
+describe('exports de la revue publique', () => {
+  it.each(['html', 'pdf'])('transmet les preuves candidates, décisions et historique expurgés au rendu %s', async (format) => {
+    const pageUrl = 'https://example.com/report?token=EXPORTSECRET';
+    const comment = `Vérifié sur ${pageUrl}`;
+    const decision = { pageUrl, criterionId: '1.4', status: 'non_compliant', comment, reviewedAt: '2026-03-01T10:00:00Z' };
+    const reviewState = {
+      schemaVersion: 1,
+      sessionId: 'review-export-session',
+      updatedAt: decision.reviewedAt,
+      decisions: [decision],
+      decisionHistory: [{ ...decision, status: 'not_tested' }],
+      imageDecisions: [],
+    };
+    const session = {
+      sessionId: reviewState.sessionId,
+      startedAt: '2026-03-01T00:00:00Z',
+      completedPages: [pageUrl], pendingPages: [], totalPages: 1,
+      results: {
+        [pageUrl]: {
+          url: pageUrl, auditedAt: '2026-03-01T00:00:01Z', error: null,
+          axeResults: { violations: [], passes: [], incomplete: [] },
+          collectedData: { images: [], links: [], headings: { documentTitle: '', headings: [], flags: [] } },
+        },
+      },
+    };
+    mockReadFile.mockImplementation((path: string) => {
+      if (path.endsWith('.pdf')) return Promise.resolve(Buffer.from('%PDF-1.4 reviewed'));
+      return Promise.resolve(JSON.stringify(path.endsWith('review-review-export-session.json') ? reviewState : session));
+    });
+    mockMapPageResults.mockReturnValue({
+      url: pageUrl,
+      criteria: [{
+        rgaaId: '1.4', title: 'Images spécialisées', theme: 'Images', coverage: 'manual_shell',
+        humanLevel: 'H3', implementationLot: 3, status: 'manual',
+        violations: [], incompletes: [], elements: [], heuristicFindings: [], notes: '', manualChecks: [],
+        candidateEvidence: [{
+          source: 'images', selector: '#captcha', elementIndex: 0, state: 'observed',
+          proof: [`Signal sur ${pageUrl}`], limits: ['Pertinence non évaluée'], humanChecks: ['Vérifier l’alternative'],
+        }],
+      }],
+    });
+    const summary = { totalCriteria: 1, violations: 0, passes: 0, manual: 1, criteria: [], topIssues: [] };
+    mockAggregateResults.mockReturnValue(summary);
+    mockBuildReport.mockReturnValue({
+      metadata: { url: pageUrl, date: session.startedAt, pagesAudited: 1, coveredThemes: ['Images'], totalRgaaCriteria: 106, coveredCriteria: 1 },
+      limitBanner: 'Revue humaine requise', summary, uncoveredThemes: [],
+    });
+    mockRenderReportHtml.mockReturnValue('<!DOCTYPE html><html lang="fr"><body>Revue</body></html>');
+    mockGetPdfPathIfExists.mockResolvedValue(null);
+    mockGeneratePDF.mockResolvedValue({ filePath: '/tmp/review-export.pdf' });
+
+    const res = await request(app).get(`/api/report/review-export-session/${format}`);
+
+    expect(res.status).toBe(200);
+    const input = format === 'html'
+      ? mockRenderReportHtml.mock.calls[0][0]
+      : mockGeneratePDF.mock.calls[0][0].reportData;
+    expect(input.review.pages[0]).toMatchObject({
+      url: 'https://example.com/report', pageId: expect.any(String),
+      criteria: [{
+        rgaaId: '1.4', machineStatus: 'needs_review', humanStatus: 'non_compliant',
+        comment: 'Vérifié sur https://example.com/report', proofStatus: 'linked',
+        evidence: [expect.objectContaining({
+          kind: 'candidate', source: 'images', selector: '#captcha', state: 'observed',
+          proof: ['Signal sur https://example.com/report'], limits: ['Pertinence non évaluée'],
+          humanChecks: ['Vérifier l’alternative'],
+        })],
+      }],
+    });
+    expect(input.review.decisionHistory[0]).toMatchObject({
+      pageUrl: 'https://example.com/report', status: 'not_tested',
+      comment: 'Vérifié sur https://example.com/report',
+    });
+    expect(JSON.stringify(input.review)).not.toContain('EXPORTSECRET');
+    if (format === 'pdf') {
+      expect(mockCreatePdfCacheVersion).toHaveBeenCalledWith(input, 'evidence-review-v3');
+    }
   });
 });

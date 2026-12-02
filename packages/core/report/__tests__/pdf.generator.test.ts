@@ -48,6 +48,7 @@ vi.mock('../html.renderer', () => ({
 }));
 
 import { createPdfCacheVersion, generatePDF, getPdfPathIfExists } from '../pdf.generator';
+import { renderReportHtml, type ReportReview } from '../html.renderer';
 import type { Report } from '../../mapping/mapper';
 
 beforeEach(() => {
@@ -102,6 +103,24 @@ function makeReportData() {
     uncoveredThemes: [],
   };
   return { report };
+}
+
+function makeReview(): ReportReview {
+  return {
+    pages: [{
+      url: 'https://example.com', pageId: 'page-1',
+      criteria: [{
+        rgaaId: '1.4', title: 'Images spécialisées', humanStatus: 'not_tested',
+        comment: '', reviewedAt: null,
+        evidence: [{
+          proofId: 'proof-1', kind: 'candidate', source: 'images', selector: '#captcha',
+          html: '', description: 'Preuve candidate', proof: ['Signal observé'],
+          limits: ['Pertinence non évaluée'], humanChecks: ['Vérifier l’alternative'],
+        }],
+      }],
+    }],
+    decisionHistory: [],
+  };
 }
 
 describe('generatePDF', () => {
@@ -199,6 +218,27 @@ describe('getPdfPathIfExists', () => {
 });
 
 describe('createPdfCacheVersion', () => {
+  it('invalide le PDF lors d’une modification de preuve, décision ou historique de revue', () => {
+    const review = makeReview();
+    const first = createPdfCacheVersion({ ...makeReportData(), review }, 'evidence-review-v3');
+
+    const changedProof = structuredClone(review);
+    changedProof.pages[0].criteria[0].evidence[0].proof = ['Nouveau signal'];
+    const changedDecision = structuredClone(review);
+    changedDecision.pages[0].criteria[0].humanStatus = 'non_compliant';
+    changedDecision.pages[0].criteria[0].comment = 'Vérification humaine effectuée';
+    const changedHistory = structuredClone(review);
+    changedHistory.decisionHistory = [{
+      pageUrl: 'https://example.com', pageId: 'page-1', criterionId: '1.4',
+      status: 'compliant', comment: 'Décision remplacée', reviewedAt: '2026-03-01T10:00:00Z',
+    }];
+
+    for (const updatedReview of [changedProof, changedDecision, changedHistory]) {
+      expect(createPdfCacheVersion({ ...makeReportData(), review: updatedReview }, 'evidence-review-v3')).not.toBe(first);
+    }
+    expect(createPdfCacheVersion({ ...makeReportData(), review: structuredClone(review) }, 'evidence-review-v3')).toBe(first);
+  });
+
   it('varie lorsque le contenu public du rapport change', () => {
     const first = createPdfCacheVersion(makeReportData(), 'tables-annex-v2');
     const second = createPdfCacheVersion({
@@ -276,6 +316,14 @@ describe('createPdfCacheVersion', () => {
 });
 
 describe('generatePDF', () => {
+  it('conserve la revue publique avec ses preuves et décisions dans le rendu PDF', async () => {
+    const reportData = { ...makeReportData(), review: makeReview() };
+
+    await generatePDF({ reportData, sessionId: 'review-pdf-test' });
+
+    expect(renderReportHtml).toHaveBeenCalledWith(reportData);
+  });
+
   it('ajoute une base locale pour charger les miniatures de parcours', async () => {
     await generatePDF({
       reportData: makeReportData(),

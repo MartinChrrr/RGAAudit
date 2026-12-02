@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Report, AggregatedCriterion } from '../mapping/mapper';
 import type { JourneyReportAnnex } from '../journey/journey';
+import type { AuditDecision, HumanStatus } from '../domain/review';
 import type {
   CollectedData,
   FrameData,
@@ -82,11 +83,42 @@ export interface ContrastViolationItem {
   bgColor: string;
 }
 
+/** Public review snapshot shared by HTML and PDF, without depending on the API layer. */
+export interface ReportReview {
+  pages: Array<{
+    url: string;
+    pageId?: string;
+    criteria: Array<{
+      rgaaId: string;
+      title: string;
+      humanStatus: HumanStatus;
+      comment: string;
+      reviewedAt: string | null;
+      evidence: Array<{
+        proofId: string;
+        kind: string;
+        selector: string;
+        html: string;
+        context?: string;
+        description: string;
+        source?: string;
+        state?: string;
+        elementIndex?: number;
+        proof?: string[];
+        limits?: string[];
+        humanChecks?: string[];
+      }>;
+    }>;
+  }>;
+  decisionHistory?: Array<AuditDecision & { pageId?: string }>;
+}
+
 export interface RenderOptions {
   report: Report;
   allCollected?: Array<{ url: string; pageId?: string; collectedData: CollectedData | null }>;
   contrastViolations?: ContrastViolationItem[];
   journeyAnnex?: JourneyReportAnnex;
+  review?: ReportReview;
 }
 
 type CollectedPage = { url: string; pageId?: string; collectedData: CollectedData | null };
@@ -204,7 +236,7 @@ const COMPARISON_EXTRACTOR: ReportExtractor<ComparisonItem[], ComparisonItem> = 
   extract: (comparisons) => comparisons,
 };
 
-export function renderReportHtml({ report, allCollected, contrastViolations, journeyAnnex }: RenderOptions): string {
+export function renderReportHtml({ report, allCollected, contrastViolations, journeyAnnex, review }: RenderOptions): string {
   const { metadata, limitBanner, summary, uncoveredThemes } = report;
   const coverage = report.coverage ?? summary.coverage;
 
@@ -492,6 +524,7 @@ export function renderReportHtml({ report, allCollected, contrastViolations, jou
     ${specializedSection}
 
     ${journeySection}
+    ${buildReviewSection(review)}
 
     ${comparisonSection}
 
@@ -507,6 +540,39 @@ export function renderReportHtml({ report, allCollected, contrastViolations, jou
   <script id="rgaaudit-data" type="application/json">${annexeDataJson}</script>
 </body>
 </html>`;
+}
+
+function buildReviewSection(review?: ReportReview): string {
+  if (!review) return '';
+  const pages = review.pages.map((page) => {
+    const criteria = page.criteria.map((criterion) => {
+      const history = (review.decisionHistory ?? []).filter((decision) => (
+        decision.criterionId === criterion.rgaaId
+          && (page.pageId && decision.pageId ? page.pageId === decision.pageId : page.url === decision.pageUrl)
+      ));
+      if (criterion.evidence.length === 0 && criterion.humanStatus === 'not_tested' && !criterion.comment && history.length === 0) return '';
+      const proofs = criterion.evidence.map((evidence) => `<li class="mt-3 border-t border-gray-100 pt-2">
+        <p><strong>${escapeHtml(evidence.proofId)}</strong> — ${escapeHtml(evidence.selector)}</p>
+        <p>${escapeHtml(evidence.description)}</p>
+        ${evidence.kind === 'candidate' ? `<p>${escapeHtml(t('report.reviewSource'))} : ${escapeHtml(t(`report.reviewSources.${evidence.source ?? 'unknown'}`))}${evidence.state ? ` — ${escapeHtml(t(`report.reviewStates.${evidence.state}`))}` : ''}${evidence.elementIndex !== undefined ? ` — ${escapeHtml(t('report.reviewPosition', { position: evidence.elementIndex + 1 }))}` : ''}</p>` : ''}
+        ${evidence.kind === 'candidate' ? `<p>${escapeHtml(t('journey.manualReview'))}</p>` : ''}
+        ${evidence.html ? `<code class="whitespace-pre-wrap">${escapeHtml(evidence.html)}</code>` : ''}
+        ${evidence.context ? `<p class="whitespace-pre-wrap">${escapeHtml(evidence.context)}</p>` : ''}
+        ${evidence.proof?.length ? `<p>${escapeHtml(t('report.reviewProofs'))} : ${escapeHtml(evidence.proof.join(' · '))}</p>` : ''}
+        ${evidence.limits?.length ? `<p>${escapeHtml(t('report.reviewLimits'))} : ${escapeHtml(evidence.limits.join(' · '))}</p>` : ''}
+        ${evidence.humanChecks?.length ? `<p>${escapeHtml(t('report.reviewHumanChecks'))} : ${escapeHtml(evidence.humanChecks.join(' · '))}</p>` : ''}
+      </li>`).join('');
+      return `<article class="mb-4 border border-gray-200 rounded-lg p-4">
+        <h4 class="font-semibold">${escapeHtml(criterion.rgaaId)} — ${escapeHtml(criterion.title)}</h4>
+        <p>${escapeHtml(t('report.journeyDecision'))} : ${escapeHtml(t(`journeyDecisionStatus.${criterion.humanStatus}`))}${criterion.reviewedAt ? ` — ${escapeHtml(criterion.reviewedAt)}` : ''}</p>
+        ${criterion.comment ? `<p class="whitespace-pre-wrap">${escapeHtml(criterion.comment)}</p>` : ''}
+        ${proofs ? `<ul>${proofs}</ul>` : `<p>${escapeHtml(t('report.journeyNoEvidence'))}</p>`}
+        ${history.length ? `<details open><summary>${escapeHtml(t('journey.decisionHistory'))}</summary><ul>${history.map((decision) => `<li>${escapeHtml(`${t(`journeyDecisionStatus.${decision.status}`)} — ${decision.reviewedAt ?? t('journey.decisionNotReviewed')}${decision.comment ? ` — ${decision.comment}` : ''}`)}</li>`).join('')}</ul></details>` : ''}
+      </article>`;
+    }).join('');
+    return criteria ? `<div class="mb-5"><h3 class="font-semibold mb-2">${escapeHtml(pageLabel(page.url, page.pageId))}</h3>${criteria}</div>` : '';
+  }).join('');
+  return pages ? `<section class="mb-8" data-testid="human-review"><h2 class="text-lg font-semibold mb-3">${escapeHtml(t('report.reviewTitle'))}</h2><p class="mb-3">${escapeHtml(t('report.reviewDescription'))}</p>${pages}</section>` : '';
 }
 
 function buildJourneySection(annex?: JourneyReportAnnex): string {
@@ -543,15 +609,19 @@ function buildJourneySection(annex?: JourneyReportAnnex): string {
           decision.stepId === step.stepId && decision.evidenceIndex === evidenceIndex
         ));
         const decisionText = decisions.length > 0
-          ? decisions.map((decision) => `${t(`journeyDecisionStatus.${decision.status}`)}${decision.comment ? ` — ${decision.comment}` : ''}`).join(' · ')
+          ? decisions.map((decision) => `${decision.criterionId} — ${t(`journeyDecisionStatus.${decision.status}`)}${decision.reviewedAt ? ` — ${decision.reviewedAt}` : ''}${decision.comment ? ` — ${decision.comment}` : ''}`).join(' · ')
           : t('report.journeyNoDecision');
+        const history = (run.run?.decisionHistory ?? []).filter((decision) => (
+          decision.stepId === step.stepId && decision.evidenceIndex === evidenceIndex
+        ));
+        const historyDetails = history.length > 0 ? `<details open><summary>${escapeHtml(t('journey.decisionHistory'))}</summary><ul>${history.map((decision) => `<li>${escapeHtml(`${decision.criterionId} — ${t(`journeyDecisionStatus.${decision.status}`)} — ${decision.reviewedAt ?? t('journey.decisionNotReviewed')}${decision.comment ? ` — ${decision.comment}` : ''}`)}</li>`).join('')}</ul></details>` : '';
         return `
           <tr>
             <td class="px-3 py-2 text-xs text-gray-700">${escapeHtml(String(evidenceIndex + 1))}</td>
             <td class="px-3 py-2 text-xs text-gray-700">${escapeHtml(evidence.criterionIds.join(', ') || '—')}</td>
             <td class="px-3 py-2 text-xs text-gray-700 break-all"><code>${escapeHtml(evidence.selector)}</code></td>
-            <td class="px-3 py-2 text-xs text-gray-700"><code class="whitespace-pre-wrap">${escapeHtml(evidence.html)}</code>${evidence.context ? `<div class="mt-1 text-gray-500 whitespace-pre-wrap">${escapeHtml(evidence.context)}</div>` : ''}</td>
-            <td class="px-3 py-2 text-xs text-gray-700">${escapeHtml(decisionText)}</td>
+            <td class="px-3 py-2 text-xs text-gray-700">${evidence.source ? `<strong>${escapeHtml(t(`journey.evidenceSource.${evidence.source}`))}</strong> — ${escapeHtml(t('journey.manualReview'))}<br>` : ''}<code class="whitespace-pre-wrap">${escapeHtml(evidence.html)}</code>${evidence.context ? `<div class="mt-1 text-gray-500 whitespace-pre-wrap">${escapeHtml(evidence.context)}</div>` : ''}</td>
+            <td class="px-3 py-2 text-xs text-gray-700">${escapeHtml(decisionText)}${historyDetails}</td>
           </tr>`;
       }).join('');
       const contextDetails = step.context ? `
