@@ -43,6 +43,39 @@ function makeCollectedData(overrides?: Partial<CollectedData>): CollectedData {
 // loadMapping
 // ---------------------------------------------------------------------------
 
+describe('annex candidate evidence', () => {
+  it('retains individual identity and candidate states without promoting a verdict', () => {
+    const data = makeCollectedData({
+      images: (['observed', 'missing', 'not_applicable', 'to_review'] as const).map((state) => ({
+        selector: 'img.shared', tagName: 'img', src: '/captcha.png', altAttribute: 'Code', altStatus: 'present',
+        ariaLabel: null, ariaLabelledby: null, rolePresentation: false, surroundingText: '',
+        parentFigcaption: null, isInLink: false, linkHref: null, linkText: null,
+        axeViolations: [], automatedStatus: 'manual', flags: [], screenshotPath: null,
+        evidence: [{ criterionId: '1.4', state, proof: [`Signal ${state}`], limits: ['Revue humaine'], humanChecks: ['Vérifier le CAPTCHA'] }],
+      })),
+    });
+    const criterion = mapPageResults(makeAxeResult(), data, 'https://example.com').criteria.find((item) => item.rgaaId === '1.4')!;
+    expect(criterion.status).toBe('manual');
+    expect(criterion.violations).toEqual([]);
+    expect(criterion.candidateEvidence?.map((evidence) => evidence.state)).toEqual(['observed', 'missing', 'not_applicable', 'to_review']);
+    expect(criterion.elements).toEqual([0, 1, 2, 3].map((elementIndex) => ({ selector: 'img.shared', elementIndex, flags: [] })));
+  });
+
+  it('bounds copied evidence while leaving legacy sessions without invented proofs', () => {
+    const legacy = mapPageResults(null, makeCollectedData(), 'https://example.com');
+    expect(legacy.criteria.find((item) => item.rgaaId === '2.2')?.candidateEvidence).toEqual([]);
+    const data = makeCollectedData({ frames: Array.from({ length: 250 }, (_, elementIndex) => ({
+      selector: 'iframe.shared', tagName: 'iframe', src: '/frame', titleAttribute: 'Titre', titleStatus: 'present', elementIndex, flags: [],
+      titleEvidence: { criterionId: '2.2', state: 'to_review', proof: Array.from({ length: 25 }, () => 'x'.repeat(3_000)), limits: [], humanChecks: [] },
+    })) });
+    const criterion = mapPageResults(null, data, 'https://example.com').criteria.find((item) => item.rgaaId === '2.2')!;
+    expect(criterion.candidateEvidence).toHaveLength(200);
+    expect(criterion.candidateEvidence?.[0]?.proof).toHaveLength(20);
+    expect(criterion.candidateEvidence?.[0]?.proof[0]).toHaveLength(2_000);
+    expect(criterion.status).toBe('manual');
+  });
+});
+
 describe('loadMapping', () => {
   beforeEach(() => {
     _resetCache();
@@ -179,7 +212,7 @@ describe('mapPageResults — ANY_VIOLATION', () => {
     expect(criterion21!.status).toBe('violation');
     expect(criterion21!.violations).toHaveLength(1);
     expect(criterion21!.elements).toEqual([
-      { selector: 'iframe#help', flags: ['FRAME_TITLE_ABSENT'] },
+      { selector: 'iframe#help', flags: ['FRAME_TITLE_ABSENT'], elementIndex: 0 },
     ]);
   });
 

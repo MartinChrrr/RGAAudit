@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JourneyDefinition, JourneyRunState } from '../../../core/journey/journey';
+import { appendJourneyObservationEvidence, type JourneyDefinition, type JourneyRunState } from '../../../core/journey/journey';
 import { errorHandler } from '../../middleware/error.handler';
 
 const {
@@ -470,6 +470,26 @@ describe('journey replay and run retrieval', () => {
       reviewedAt: expect.any(String),
     }));
     expect(response.body.run.run.decisions).toEqual([expect.objectContaining({ criterionId: '1.1', status: 'compliant' })]);
+  });
+
+  it.each(['7.5', '12.8'])('accepte une décision rattachée à l’observation %s plutôt qu’au bouton', async (criterionId) => {
+    const timestamp = '2026-12-02T10:00:00Z';
+    const step = appendJourneyObservationEvidence({
+      stepId: 'observation-step', action: 'press', url: 'https://example.com', observedAt: timestamp, title: '', result: null,
+      evidence: [{ selector: '#next', html: '<button>Suite</button>', criterionIds: ['8.7'], resultId: 'legacy-result', proofId: 'legacy-proof', elementIndex: 0 }],
+      context: { trigger: { stepId: 'observation-step', action: 'press' }, urlBefore: 'https://example.com', urlAfter: 'https://example.com', titleBefore: '', titleAfter: '', changed: true, changeTypes: ['live-region'], disruptions: [], criterionIds: ['7.5'], requiresHumanReview: true },
+      keyboard: { key: 'Tab', componentSelector: '#next', before: null, after: null, entered: false, exited: false, focusVisible: false, blocked: false, criterionIds: [], requiresHumanReview: true },
+    });
+    const run: JourneyRunState = { schemaVersion: 1, runId: 'run-observation', journeyId: 'journey-1', journeyDefinitionHash: 'hash', status: 'completed', startedAt: timestamp, run: { runId: 'run-observation', journeyId: 'journey-1', startedAt: timestamp, finishedAt: timestamp, steps: [step] } };
+    const evidenceIndex = step.evidence.findIndex((evidence) => evidence.criterionIds.includes(criterionId));
+    expect(evidenceIndex).toBeGreaterThan(0);
+    mockLoadJourneyRun.mockResolvedValue(run);
+    mockSaveJourneyEvidenceDecision.mockImplementation(async (_runId, decision) => ({ ...run, run: { ...run.run, decisions: [decision] } }));
+
+    const response = await request(app).patch('/api/journey-runs/run-observation/decision').send({ stepId: step.stepId, evidenceIndex, criterionId, status: 'non_compliant', comment: 'Vérification humaine' });
+    expect(response.status).toBe(200);
+    expect(response.body.run.run.decisions).toMatchObject([{ evidenceIndex, criterionId, status: 'non_compliant' }]);
+    expect(response.body.run.run.steps[0].evidence[0].proofId).toBe('legacy-proof');
   });
 
   it('refuse une décision qui ne correspond pas à la preuve observée', async () => {

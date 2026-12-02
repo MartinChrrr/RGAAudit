@@ -66,6 +66,17 @@ Pour chaque élément ou critère concerné :
 Les décisions remplacées restent accessibles dans l’historique. Une décision
 humaine reste séparée du signal automatique qui l’a motivée.
 
+Les critères associés aux images spécialisées, cadres, médias et documents
+affichent aussi leurs preuves candidates structurées : source, observation,
+limites et vérifications humaines attendues. Utiliser **Examiner dans l’annexe**
+pour retrouver l’élément concerné. Un état candidat `missing` indique un signal
+non observé, pas une non-conformité ; `not_applicable` décrit le périmètre de la
+collecte, pas votre décision finale de non-applicabilité.
+
+La décision enregistrée sur un critère concerne cette page et ce critère ; la
+présence de plusieurs preuves ne crée pas de décisions individuelles
+automatiques. Lire les limites et vérifier les éléments avant de conclure.
+
 ### 5.1. Examiner les libellés et regroupements de formulaires (US-44)
 
 Dans l’annexe **Formulaires**, chaque contrôle peut afficher son libellé et sa
@@ -278,6 +289,12 @@ Les exports rédigent les paramètres de requête des URL. Ils utilisent des
 identifiants de page pour permettre le rapprochement des preuves sans exposer
 de valeurs sensibles.
 
+La section de revue des exports HTML et PDF conserve les preuves candidates,
+la décision courante, le commentaire et les décisions précédentes. L’annexe de
+parcours conserve ses décisions par preuve, séparément de la revue globale des
+critères. Après une révision, télécharger à nouveau le PDF pour obtenir la
+version à jour ; un fichier déjà téléchargé n’est pas modifié.
+
 ## 8. Parcours interactifs (US-23)
 
 La fonctionnalité permet de définir des étapes `navigate`, `click`, `fill`,
@@ -294,6 +311,19 @@ affiche les étapes, les preuves et, lorsqu’elle existe, la décision humaine
 (`conforme`, `non conforme`, `non applicable` ou `non testé`) ainsi que son
 commentaire. Les décisions ne remplacent pas la revue humaine globale du
 critère ; elles restent des décisions attachées à la preuve observée.
+
+Les observations de **contexte** et de **clavier** sont présentées comme des
+preuves distinctes des éléments DOM de l’étape. Elles peuvent recevoir une
+décision pour les critères qui leur sont effectivement associés, même si
+l’étape n’a pas de preuve DOM. Un signal concernant toute la page ne doit pas
+être interprété comme une observation du seul bouton activé.
+
+Une action `press` avec `Tab` ou `Shift+Tab` permet de revoir le critère 12.8 sur
+la transition de focus enregistrée. Elle ne démontre ni l’ordre de tabulation
+complet de la page ni la conformité du critère. Vérifier le parcours complet au
+clavier avant de prendre une décision. Les anciennes exécutions restent
+lisibles : les preuves de contexte et de clavier sont ajoutées après les
+preuves existantes sans décaler leurs décisions antérieures.
 
 ## 9. Repères visuels candidats (US-30)
 

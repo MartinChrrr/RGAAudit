@@ -36,6 +36,7 @@ moteur, pas le nombre de critères automatiquement conformes sur un site donné.
 | Mapping RGAA | Relie les résultats aux 106 critères RGAA 4.1.2 et aux règles WCAG disponibles | Disponible |
 | Preuves | Conserve les éléments concernés, leur contexte, les identifiants de résultat et les horodatages | Disponible |
 | Revue humaine | Décisions `non testé`, `conforme`, `non conforme` et `non applicable`, avec commentaire et historique | Disponible |
+| Liaison preuves–revue–exports | Les preuves structurées des images, cadres, médias et documents sont rattachées au critère de la page ; les signaux de contexte et de clavier d’un parcours disposent de leur propre cible de décision ; HTML/PDF conservent les décisions et leur historique | Disponible avec limites documentées |
 | Annexes | Images, médias, tableaux, cadres, liens, titres, formulaires, heuristiques et contenus spécialisés | Disponible |
 | Relations de formulaires | Inventorie les libellés, leur accolement, les regroupements `fieldset`/`legend`, les `optgroup` et les intitulés de boutons pour les critères RGAA 11.2, 11.4, 11.5, 11.7, 11.8 et 11.9 | Disponible avec limites documentées |
 | Validation et soumission contrôlées | Signale les contraintes, états invalides, aides/messages associés et contrôles de soumission des formulaires pour les critères RGAA 11.3, 11.10, 11.11 et 11.12, sans exécuter de soumission | Disponible avec limites documentées |
@@ -71,6 +72,10 @@ moteur, pas le nombre de critères automatiquement conformes sur un site donné.
   du parcours, conformément à la décision produit prise pour US-23.
 - Une décision humaine est toujours distincte d’un signal axe-core ou d’une
   heuristique.
+- Un état de collecte `observed`, `missing` ou `not_applicable` ne remplace
+  jamais une décision humaine. Le rapprochement des preuves avec les critères
+  ne modifie pas les compteurs de couverture automatique. Voir la
+  [description de la liaison preuves–revue](docs/features/evidence-review-linkage.md).
 - Le registre contient 106 critères, mais la couverture fonctionnelle actuelle
   reste partielle. Les critères non couverts apparaissent comme nécessitant une
   revue humaine ou un lot ultérieur.

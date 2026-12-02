@@ -15,6 +15,7 @@ import type {
 } from './index';
 import type { PageComparison } from '../report/comparison';
 import { compareCollectedData } from '../report/comparison';
+import { extractCandidateEvidence, type CandidateEvidence } from './candidate-evidence';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -39,6 +40,7 @@ export interface MappedCriterion {
   violations: AxeViolation[];
   incompletes: AxeIncomplete[];
   elements: Array<{ selector: string; flags: string[]; elementIndex?: number }>;
+  candidateEvidence?: CandidateEvidence[];
   heuristicFindings: MappedHeuristicFinding[];
   notes: string;
   manualChecks: string[];
@@ -287,6 +289,7 @@ function mapCriterion(
     implementationLot: criterion.implementationLot,
     notes: criterion.limits,
     manualChecks: getManualChecks(criterion),
+    candidateEvidence: extractCandidateEvidence(criterion.rgaa.id, collectedData),
   };
 
   // Manual shells and MANUAL_ONLY criteria never produce a machine verdict.
@@ -421,10 +424,10 @@ function extractElements(
   }
 
   // Frames
-  for (const frame of collectedData.frames ?? []) {
+  for (const [index, frame] of (collectedData.frames ?? []).entries()) {
     const matchingFlags = frame.flags.filter((f) => relevantFlags.has(f));
     if (matchingFlags.length > 0) {
-      elements.push({ selector: frame.selector, flags: matchingFlags });
+      elements.push({ selector: frame.selector, flags: matchingFlags, elementIndex: frame.elementIndex ?? index });
     }
   }
 
@@ -585,6 +588,11 @@ function extractElements(
     }
   }
 
+  for (const { selector, elementIndex } of extractCandidateEvidence(criterion.rgaa.id, collectedData)) {
+    if (!elements.some((element) => element.selector === selector && element.elementIndex === elementIndex)) {
+      elements.push({ selector, elementIndex, flags: [] });
+    }
+  }
   return elements;
 }
 

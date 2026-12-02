@@ -48,6 +48,7 @@ export function createPdfCacheVersion(
     report: reportData.report,
     allCollected: reportData.allCollected ?? [],
     contrastViolations: reportData.contrastViolations ?? [],
+    review: reportData.review,
     journeyAnnex: reportData.journeyAnnex
       ? { ...reportData.journeyAnnex, generatedAt: undefined }
       : undefined,

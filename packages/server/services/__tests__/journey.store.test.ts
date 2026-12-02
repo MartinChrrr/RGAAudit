@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JourneyDefinition, JourneyEvidenceDecision, JourneyRunState } from '../../../core/journey/journey';
+import { appendJourneyObservationEvidence, type JourneyDefinition, type JourneyEvidenceDecision, type JourneyRunState, type JourneyStepObservation } from '../../../core/journey/journey';
 
 const fsMock = vi.hoisted(() => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
@@ -37,6 +37,28 @@ beforeEach(() => {
 });
 
 describe('journey store', () => {
+  it('relie les observations legacy sans déplacer les preuves ou décisions historiques', () => {
+    const step: JourneyStepObservation = {
+      stepId: 'legacy-step', action: 'press', url: 'https://example.com', observedAt: '2026-12-02T10:00:00Z', title: '', result: null,
+      evidence: [0, 1].map((index) => ({ selector: '#button', html: '<button>Suite</button>', resultId: 'legacy-result', proofId: `legacy-proof-${index}`, criterionIds: ['8.7'], elementIndex: index })),
+      keyboard: { key: 'Shift+Tab', componentSelector: '#button', before: null, after: null, entered: false, exited: false, focusVisible: false, blocked: true, criterionIds: ['12.9'], requiresHumanReview: true },
+      context: { trigger: { stepId: 'legacy-step', action: 'press' }, urlBefore: 'https://example.com/?token=secret', urlAfter: 'https://example.com/?token=secret', titleBefore: '', titleAfter: '', changed: true, changeTypes: ['live-region'], disruptions: [], criterionIds: ['7.5'], requiresHumanReview: true },
+    };
+    const previous: JourneyEvidenceDecision = { stepId: 'legacy-step', evidenceIndex: 1, criterionId: '8.7', status: 'compliant', comment: 'Décision legacy', reviewedAt: null };
+    const legacy = { runId: 'run-legacy-proof', journeyId: 'journey-1', status: 'completed', startedAt: step.observedAt, run: { steps: [step], decisions: [previous], decisionHistory: [previous] } };
+    const migrated = migrateJourneyRunState(legacy, legacy.runId)!;
+    const observation = migrated.run!.steps[0];
+    expect(observation.evidence.slice(0, 2)).toEqual(step.evidence);
+    expect(observation.evidence.slice(2)).toMatchObject([
+      { source: 'context', selector: 'document', criterionIds: ['7.5'] },
+      { source: 'keyboard', criterionIds: ['12.9', '12.8'] },
+    ]);
+    expect(JSON.stringify(observation.evidence)).not.toContain('secret');
+    expect(migrated.run!.decisions).toEqual([previous]);
+    expect(migrated.run!.decisionHistory).toEqual([previous]);
+    expect(appendJourneyObservationEvidence(observation)).toEqual(observation);
+    expect(migrateJourneyRunState(migrated, legacy.runId)).toEqual(migrated);
+  });
   it('ne persiste pas les valeurs sensibles en clair', async () => {
     await saveJourney(journey);
 

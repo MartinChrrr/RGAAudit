@@ -45,6 +45,40 @@ const review: ReviewData = {
 };
 
 describe('ReviewWorkspace', () => {
+  it('displays candidate proof, limits and checks, keeps the human decision and opens the indexed annex', async () => {
+    const user = userEvent.setup();
+    const onOpenAnnex = vi.fn();
+    const candidateReview: ReviewData = {
+      ...review,
+      pages: [{ ...review.pages[0]!, criteria: [{
+        ...review.pages[0]!.criteria[0]!, rgaaId: '1.4', coverage: 'manual_shell',
+        humanStatus: 'not_tested', machineStatus: 'needs_review', proofStatus: 'linked',
+        elements: [{ selector: 'img.shared', elementIndex: 0, flags: [] }, { selector: 'img.shared', elementIndex: 1, flags: [] }],
+        evidence: [{
+          kind: 'candidate', source: 'images', state: 'not_applicable', rule: 'collector-images',
+          selector: 'img.shared', elementIndex: 1, target: ['img.shared'], html: '',
+          description: 'Observation sans verdict', proof: ['Aucun indice CAPTCHA observé'],
+          limits: ['L’applicabilité reste à vérifier'], humanChecks: ['Comparer les moyens d’accès'],
+        }],
+      }] }],
+    };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ review: candidateReview }) } as Response);
+    render(<ReviewWorkspace sessionId="session-1" review={candidateReview} onOpenAnnex={onOpenAnnex} />);
+
+    await user.click(screen.getByText(/observation candidate — décision humaine requise/));
+    expect(screen.getByText('Aucun indice CAPTCHA observé')).toBeVisible();
+    expect(screen.getByText('L’applicabilité reste à vérifier')).toBeVisible();
+    expect(screen.getByText('Comparer les moyens d’accès')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Décision humaine pour le critère 1.4' })).toHaveValue('not_tested');
+    expect(screen.queryByText(/Preuve manquante/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /examiner dans l’annexe images/i }));
+    expect(onOpenAnnex).toHaveBeenCalledWith(expect.objectContaining({ criterionId: '1.4', selectors: ['img.shared', 'img.shared'], elementIndexes: [0, 1] }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Décision humaine pour le critère 1.4' }), 'non_compliant');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(fetchMock).toHaveBeenCalledWith('/api/audit/session-1/decision', expect.objectContaining({ body: JSON.stringify({ pageUrl: 'https://example.com/', criterionId: '1.4', status: 'non_compliant', comment: '' }) }));
+    fetchMock.mockRestore();
+  });
+
   it('ouvre l’annexe pertinente avec la page et les éléments du critère', async () => {
     const onOpenAnnex = vi.fn();
     const user = userEvent.setup();

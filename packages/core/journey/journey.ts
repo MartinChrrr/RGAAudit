@@ -1,5 +1,5 @@
 import { chromium, type BrowserContext, type Page } from 'playwright';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, stat, unlink } from 'node:fs/promises';
 import { analyzeLoadedPage, type PageResult } from '../analyzer/analyzer';
 import { installPageEvaluateRuntime } from '../analyzer/page-runtime';
@@ -36,6 +36,9 @@ export interface JourneyDefinition {
 }
 
 export interface JourneyEvidence {
+  /** Omitted on historical DOM evidence. Observations remain human-reviewed candidates. */
+  source?: 'context' | 'keyboard';
+  requiresHumanReview?: true;
   selector: string;
   html: string;
   context?: string;
@@ -263,6 +266,65 @@ const MAX_EVIDENCE_LENGTH = 2_000;
 const MAX_CONTEXT_SCREENSHOTS_PER_RUN = 20;
 const MAX_CONTEXT_SCREENSHOT_BYTES = 2_000_000;
 
+/**
+ * Expose observations through the same proof/decision contract as DOM evidence.
+ * Append only: historical evidence indices, proof IDs and decisions stay valid.
+ * This pure adapter also handles persisted runs captured before this linkage.
+ */
+export function appendJourneyObservationEvidence(step: JourneyStepObservation): JourneyStepObservation {
+  const keyboard = step.keyboard && {
+    ...step.keyboard,
+    criterionIds: [...new Set([
+      ...step.keyboard.criterionIds,
+      ...(step.action === 'press' && /^(shift\+)?tab$/i.test(step.keyboard.key.replace(/\s+/g, '')) ? ['12.8'] : []),
+    ])],
+  };
+  const evidence = [...step.evidence];
+  const append = (source: 'context' | 'keyboard', criterionIds: string[], context: string) => {
+    if (criterionIds.length === 0 || evidence.some((item) => item.source === source)) return;
+    const identity = createHash('sha256').update(`${step.stepId}|${step.observedAt}|${source}`).digest('hex').slice(0, 24);
+    evidence.push({
+      source,
+      requiresHumanReview: true,
+      // These observations describe the page or a focus transition, not the action's DOM target.
+      selector: source === 'context' ? 'document' : '[focus-transition]',
+      html: '',
+      context,
+      resultId: step.evidence[0]?.resultId ?? `journey-observation-${identity}`,
+      proofId: `journey-observation-${identity}`,
+      criterionIds: [...criterionIds],
+      elementIndex: evidence.length,
+    });
+  };
+  if (step.context) {
+    const observation = step.context;
+    // URL-bearing fields deliberately stay in the separately redacted context view.
+    const details = [
+      ...observation.disruptions.map((item) => `${item.kind}: ${item.selector}; ${item.detail}`),
+      ...(observation.disclosures ?? []).map((item) => `${item.kind}: ${item.selector}; ${item.detail}`),
+      ...(observation.additionalContent ?? []).map((item) => `${item.trigger}: ${item.selector}; ${item.detail}`),
+      ...(observation.timeLimits ?? []).map((item) => `${item.kind}: ${item.selector}`),
+      ...(observation.newWindows ?? []).map((item) => `${item.kind}: ${item.selector}`),
+      ...(observation.crypticContent ?? []).map((item) => `${item.selector}; ${item.content}; ${item.detail}`),
+      ...(observation.animationControls ?? []).map((item) => `${item.kind}: ${item.selector}; ${item.detail}`),
+      ...(observation.scriptAlternatives ?? []).map((item) => `${item.selector}; ${item.detail}`),
+      ...(observation.scriptControls ?? []).map((item) => `${item.selector}; ${item.detail}`),
+      ...(observation.interactions ?? []).map((item) => `${item.kind}: ${item.selector}; ${item.detail}`),
+    ];
+    append('context', observation.criterionIds, [
+      `Contexte observé : ${observation.changeTypes.join(', ') || 'aucun changement de contexte'}.`,
+      ...details,
+      'Observation candidate ; décision humaine requise.',
+    ].join('\n'));
+  }
+  if (keyboard) append('keyboard', keyboard.criterionIds, [
+    `Touche : ${keyboard.key}; focus : ${keyboard.before?.selector ?? 'aucun'} → ${keyboard.after?.selector ?? 'aucun'}.`,
+    `Blocage candidat : ${keyboard.blocked}; focus visible observé : ${keyboard.focusVisible}.`,
+    'Transition configurée uniquement ; ordre et visibilité à vérifier humainement, sans tabulation exhaustive.',
+  ].join('\n'));
+  return { ...step, evidence, ...(keyboard ? { keyboard } : {}) };
+}
+
 export async function replayJourney(
   journey: JourneyDefinition,
   options: JourneyRunOptions = {},
@@ -349,7 +411,7 @@ export async function replayJourney(
             }
           }
         }
-        steps.push({
+        steps.push(appendJourneyObservationEvidence({
           stepId: step.id,
           action: step.action,
           url,
@@ -362,7 +424,7 @@ export async function replayJourney(
           ...(screenshotSkippedReason ? { screenshotSkippedReason } : {}),
           result,
           ...(result.error ? { error: result.error } : {}),
-        });
+        }));
       } catch (error) {
         steps.push({
           stepId: step.id,
@@ -925,6 +987,7 @@ function buildKeyboardObservation(
     focusVisible: after?.focusVisible ?? false,
     blocked,
     criterionIds: [
+      ...(isTabNavigation ? ['12.8'] : []),
       ...(blocked ? ['7.3', '12.9'] : []),
       ...(after && !after.focusVisible ? ['10.7'] : []),
     ],

@@ -39,7 +39,12 @@ export interface ReviewCriterion {
     pageUrl?: string;
     pageId?: string;
     criterionId?: string;
-    kind: 'violation' | 'incomplete';
+    kind: 'violation' | 'incomplete' | 'candidate';
+    source?: 'images' | 'frames' | 'media' | 'specialized';
+    state?: 'observed' | 'missing' | 'not_applicable' | 'to_review' | 'proof' | 'violation' | 'manual';
+    proof?: string[];
+    limits?: string[];
+    humanChecks?: string[];
     rule: string;
     impact?: string;
     description: string;
@@ -421,16 +426,22 @@ export default function ReviewWorkspace({ sessionId, review, onOpenAnnex }: Prop
                   )}
                   {(criterion.evidence?.length ?? 0) > 0 && (
                     <div className="mt-3 space-y-2" data-testid={`criterion-evidence-${criterion.rgaaId}`}>
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-700">Preuves automatisées</h4>
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-700">Preuves collectées</h4>
                       {(criterion.evidence ?? []).map((evidence, index) => (
                         <details key={`${evidence.rule}-${evidence.selector}-${index}`} className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs">
                           <summary className="cursor-pointer font-medium text-gray-800">
-                            {evidence.rule} · {evidence.kind === 'violation' ? 'anomalie' : 'à vérifier'} · {evidence.selector || evidence.target.join(' > ')}
+                            {evidence.rule} · {evidence.kind === 'candidate' ? 'observation candidate — décision humaine requise' : evidence.kind === 'violation' ? 'anomalie' : 'à vérifier'} · {evidence.selector || evidence.target.join(' > ')}
                           </summary>
                           <dl className="mt-2 space-y-2 text-gray-700">
                             <div><dt className="font-semibold">Description</dt><dd>{evidence.description}</dd></div>
+                            {evidence.kind === 'candidate' && <>
+                              <div><dt className="font-semibold">État candidat du collecteur (sans verdict)</dt><dd>{evidence.state}</dd></div>
+                              <div><dt className="font-semibold">Observations</dt><dd><ul className="list-disc pl-4">{(evidence.proof ?? []).map((line, i) => <li key={i}>{line}</li>)}</ul></dd></div>
+                              <div><dt className="font-semibold">Limites</dt><dd><ul className="list-disc pl-4">{(evidence.limits ?? []).map((line, i) => <li key={i}>{line}</li>)}</ul></dd></div>
+                              <div><dt className="font-semibold">Vérifications humaines</dt><dd><ul className="list-disc pl-4">{(evidence.humanChecks ?? []).map((line, i) => <li key={i}>{line}</li>)}</ul></dd></div>
+                            </>}
                             <div><dt className="font-semibold">Cible</dt><dd><code>{evidence.target.join(' > ')}</code></dd></div>
-                            <div><dt className="font-semibold">HTML</dt><dd><code className="block max-h-24 overflow-auto whitespace-pre-wrap">{evidence.html}</code></dd></div>
+                            {evidence.html && <div><dt className="font-semibold">HTML</dt><dd><code className="block max-h-24 overflow-auto whitespace-pre-wrap">{evidence.html}</code></dd></div>}
                             {evidence.context && <div><dt className="font-semibold">Contexte</dt><dd><code className="block max-h-32 overflow-auto whitespace-pre-wrap">{evidence.context}</code></dd></div>}
                             {(evidence.proofId || evidence.resultId || evidence.pageUrl) && <div><dt className="font-semibold">Traçabilité</dt><dd>{evidence.proofId && <><code>{evidence.proofId}</code> · </>}{evidence.resultId && <>résultat <code>{evidence.resultId}</code>{evidence.pageUrl ? ' · ' : ''}</>}{evidence.pageUrl && <a className="text-primary-700 underline" href={evidence.pageUrl} target="_blank" rel="noreferrer">ouvrir la page auditée</a>}</dd></div>}
                           </dl>
