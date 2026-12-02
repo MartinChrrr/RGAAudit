@@ -215,3 +215,24 @@ verdict automatique n’est produit ; une décision saisie directement dans
 
 Vérifier le flux depuis l’interface complète lorsque GitHub sera accessible,
 puis synchroniser l’issue et le Project.
+
+## 2026-12-02 — Synchronisation du Project à reprendre
+
+### Contexte
+
+Le Project 5 est accessible en lecture seule, mais la session GitHub du
+navigateur est déconnectée. Les cartes #41, #52 et l’EPIC #4 sont visibles en
+`In Progress`, tandis que les contrôles de modification sont désactivés et que
+la navigation propose « Sign in ».
+
+### Impact
+
+La demande confirmée de déplacer #41 et #52 vers `Done`, puis de synchroniser
+l’EPIC #4 (3/3), ne peut pas être exécutée sans authentification GitHub. Aucune
+issue n’a été fermée et aucune carte n’a été modifiée par déduction.
+
+### Reprise
+
+Se reconnecter à GitHub dans le navigateur, rouvrir le Project 5, puis déplacer
+#41 et #52 vers `Done` et vérifier l’état de l’EPIC #4 avant toute nouvelle
+story.
