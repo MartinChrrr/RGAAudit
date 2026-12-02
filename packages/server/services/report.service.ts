@@ -18,6 +18,7 @@ import type {
 import type { SessionState } from '@rgaaudit/core/analyzer/analyzer';
 import type { AxeElement } from '@rgaaudit/core/engines/engine.interface';
 import type { CollectedData } from '@rgaaudit/core/analyzer/data-collector';
+import type { CandidateEvidence } from '@rgaaudit/core/mapping/candidate-evidence';
 import { compareCollectedData, type PageComparison } from '@rgaaudit/core/report/comparison';
 import { JOURNEY_REPORT_ANNEX_SCHEMA_VERSION, type JourneyReportAnnex, type JourneyRunState } from '../../core/journey/journey';
 import { runReportExtractor, type ReportExtractor } from '@rgaaudit/core/report/extractors';
@@ -44,6 +45,12 @@ function redactJourneyUrlDetails(value: string): string {
   return redactTextUrls(value).replace(/\b(url|href)=([^;\s]+)/gi, (_match, key: string, candidate: string) => (
     `${key}=${redactUrl(candidate)}`
   ));
+}
+
+/** Candidate text can include relative descriptions or declared document links. */
+function redactCandidateText(value: string): string {
+  return redactJourneyUrlDetails(value)
+    .replace(/(?:\.{0,2}\/)[^\s"'<>]*[?#][^\s"'<>]*/g, (candidate) => redactUrl(candidate));
 }
 
 export interface ContrastViolationItem {
@@ -118,7 +125,12 @@ export interface ReviewEvidence {
   pageUrl: string;
   pageId?: string;
   criterionId: string;
-  kind: 'violation' | 'incomplete';
+  kind: 'violation' | 'incomplete' | 'candidate';
+  source?: CandidateEvidence['source'];
+  state?: CandidateEvidence['state'];
+  proof?: string[];
+  limits?: string[];
+  humanChecks?: string[];
   rule: string;
   impact?: string;
   description: string;
@@ -206,7 +218,7 @@ export function toPublicJourneyRun(run: JourneyRunState, publicSessionId = run.s
             ...evidence,
             selector: redactTextUrls(evidence.selector),
             html: redactTextUrls(evidence.html),
-            context: evidence.context ? redactTextUrls(evidence.context) : evidence.context,
+            context: evidence.context ? redactJourneyUrlDetails(evidence.context) : evidence.context,
           })),
           ...(step.keyboard ? {
             keyboard: {
@@ -411,9 +423,9 @@ export function redactCollectedData(collectedData: CollectedData | null): Collec
         : image.detailedDescription,
       evidence: image.evidence?.map((evidence) => ({
         ...evidence,
-        proof: evidence.proof.map(redactTextUrls),
-        limits: evidence.limits.map(redactTextUrls),
-        humanChecks: evidence.humanChecks?.map(redactTextUrls),
+        proof: evidence.proof.map(redactCandidateText),
+        limits: evidence.limits.map(redactCandidateText),
+        humanChecks: evidence.humanChecks?.map(redactCandidateText),
       })),
     })),
     media: collectedData.media?.map((media) => ({
@@ -425,9 +437,9 @@ export function redactCollectedData(collectedData: CollectedData | null): Collec
       surroundingText: redactTextUrls(media.surroundingText),
       evidence: media.evidence?.map((evidence) => ({
         ...evidence,
-        proof: evidence.proof.map(redactTextUrls),
-        limits: evidence.limits.map(redactTextUrls),
-        humanChecks: evidence.humanChecks?.map(redactTextUrls),
+        proof: evidence.proof.map(redactCandidateText),
+        limits: evidence.limits.map(redactCandidateText),
+        humanChecks: evidence.humanChecks?.map(redactCandidateText),
       })),
     })),
     specializedContent: collectedData.specializedContent?.map((item) => ({
@@ -438,9 +450,9 @@ export function redactCollectedData(collectedData: CollectedData | null): Collec
       evidence: item.evidence.map(redactTextUrls),
       documentEvidence: item.documentEvidence ? {
         ...item.documentEvidence,
-        proof: item.documentEvidence.proof.map(redactTextUrls),
-        limits: item.documentEvidence.limits.map(redactTextUrls),
-        humanChecks: item.documentEvidence.humanChecks.map(redactTextUrls),
+        proof: item.documentEvidence.proof.map(redactCandidateText),
+        limits: item.documentEvidence.limits.map(redactCandidateText),
+        humanChecks: item.documentEvidence.humanChecks.map(redactCandidateText),
       } : item.documentEvidence,
     })),
     frames: (collectedData.frames ?? []).map((frame) => ({
@@ -451,9 +463,9 @@ export function redactCollectedData(collectedData: CollectedData | null): Collec
       titleAttribute: frame.titleAttribute ? redactTextUrls(frame.titleAttribute) : frame.titleAttribute,
       titleEvidence: frame.titleEvidence ? {
         ...frame.titleEvidence,
-        proof: frame.titleEvidence.proof.map(redactTextUrls),
-        limits: frame.titleEvidence.limits.map(redactTextUrls),
-        humanChecks: frame.titleEvidence.humanChecks.map(redactTextUrls),
+        proof: frame.titleEvidence.proof.map(redactCandidateText),
+        limits: frame.titleEvidence.limits.map(redactCandidateText),
+        humanChecks: frame.titleEvidence.humanChecks.map(redactCandidateText),
       } : frame.titleEvidence,
     })),
     links: (collectedData.links ?? []).map((link) => ({
@@ -593,19 +605,24 @@ export function toPublicReviewData(review: ReviewData, sessionId: string): Revie
         comment: redactTextUrls(criterion.comment),
         elements: criterion.elements.map((element) => ({
           ...element,
-          selector: redactTextUrls(element.selector),
+          selector: redactCandidateText(element.selector),
         })),
         evidence: criterion.evidence.map((evidence) => ({
           ...evidence,
-          proofId: `proof-${publicPageId(evidence.pageUrl)}-${evidence.criterionId}-${evidence.kind}-${evidence.elementIndex ?? 0}`,
+          proofId: evidence.kind === 'candidate'
+            ? `proof-${publicPageId(evidence.pageUrl)}-${evidence.criterionId}-candidate-${evidence.rule}-${evidence.elementIndex ?? 0}`
+            : `proof-${publicPageId(evidence.pageUrl)}-${evidence.criterionId}-${evidence.kind}-${evidence.elementIndex ?? 0}`,
           resultId: `result-${publicPageId(evidence.pageUrl)}-${evidence.criterionId}-${evidence.kind}-${evidence.rule}`,
           pageId: publicPageId(evidence.pageUrl),
           pageUrl: redactUrl(evidence.pageUrl),
-          description: redactTextUrls(evidence.description),
-          selector: redactTextUrls(evidence.selector),
-          target: evidence.target.map(redactTextUrls),
+          description: evidence.kind === 'candidate' ? redactCandidateText(evidence.description) : redactTextUrls(evidence.description),
+          selector: evidence.kind === 'candidate' ? redactCandidateText(evidence.selector) : redactTextUrls(evidence.selector),
+          target: evidence.target.map(evidence.kind === 'candidate' ? redactCandidateText : redactTextUrls),
           html: redactTextUrls(evidence.html),
-          context: evidence.context ? redactTextUrls(evidence.context) : evidence.context,
+          context: evidence.context ? (evidence.kind === 'candidate' ? redactCandidateText(evidence.context) : redactTextUrls(evidence.context)) : evidence.context,
+          ...(evidence.proof ? { proof: evidence.proof.map(redactCandidateText) } : {}),
+          ...(evidence.limits ? { limits: evidence.limits.map(redactCandidateText) } : {}),
+          ...(evidence.humanChecks ? { humanChecks: evidence.humanChecks.map(redactCandidateText) } : {}),
         })),
       })),
     })),
@@ -742,6 +759,7 @@ function buildReviewData(mappedPages: MappedPage[], state?: AuditReviewState): R
         evidence: [
           ...criterion.violations.flatMap((violation) => violation.elements.map((element, index) => toReviewEvidence(page.url, criterion.rgaaId, 'violation', violation, element, index))),
           ...criterion.incompletes.flatMap((incomplete) => incomplete.elements.map((element, index) => toReviewEvidence(page.url, criterion.rgaaId, 'incomplete', incomplete, element, index))),
+          ...(criterion.candidateEvidence ?? []).map((candidate) => toCandidateReviewEvidence(page.url, criterion.rgaaId, candidate)),
         ],
         proofStatus: getProofStatus(criterion),
         missingProofs: getProofStatus(criterion) === 'missing'
@@ -825,8 +843,24 @@ function toReviewEvidence(
   };
 }
 
+function toCandidateReviewEvidence(pageUrl: string, criterionId: string, candidate: CandidateEvidence): ReviewEvidence {
+  const rule = `collector-${candidate.source}`;
+  return {
+    ...candidate,
+    proofId: `proof-${encodeURIComponent(pageUrl)}-${criterionId}-candidate-${rule}-${candidate.elementIndex}`,
+    resultId: `result-${encodeURIComponent(pageUrl)}-${criterionId}-candidate-${rule}`,
+    pageUrl,
+    criterionId,
+    kind: 'candidate',
+    rule,
+    description: 'Observation candidate collectée ; applicabilité et conformité à décider par l’auditeur.',
+    target: [candidate.selector],
+    html: '',
+  };
+}
+
 function getProofStatus(criterion: MappedPage['criteria'][number]): ReviewCriterion['proofStatus'] {
-  if (criterion.violations.length > 0 || criterion.incompletes.length > 0 || criterion.elements.length > 0) {
+  if (criterion.violations.length > 0 || criterion.incompletes.length > 0 || criterion.elements.length > 0 || (criterion.candidateEvidence?.length ?? 0) > 0) {
     return 'linked';
   }
   if (criterion.status === 'violation' || criterion.status === 'incomplete' || criterion.coverage !== 'full') {
