@@ -236,3 +236,10 @@ issue n’a été fermée et aucune carte n’a été modifiée par déduction.
 Se reconnecter à GitHub dans le navigateur, rouvrir le Project 5, puis déplacer
 #41 et #52 vers `Done` et vérifier l’état de l’EPIC #4 avant toute nouvelle
 story.
+
+### Résolution — 2026-12-02
+
+La session GitHub a été reconnectée et le Project 5 a été synchronisé. Les
+cartes #41 et #52 ont été déplacées vers `Done`, puis l’EPIC #4 a été déplacée
+vers `Done` après vérification de ses 3 sous-issues terminées. Le tableau ne
+contient plus de carte en `In Progress` ; ce blocage de suivi est résolu.
