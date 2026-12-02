@@ -45,7 +45,7 @@ interface JourneyStep {
   url: string;
   observedAt: string;
   title: string;
-  evidence: Array<{ selector: string; context?: string; criterionIds: string[] }>;
+  evidence: Array<{ selector: string; context?: string; criterionIds: string[]; source?: 'context' | 'keyboard' }>;
   keyboard?: {
     key: string;
     componentSelector: string;
@@ -92,6 +92,7 @@ interface JourneyRunResponse {
       steps: JourneyStep[];
       comparisons?: JourneyComparison[];
       decisions?: JourneyEvidenceDecision[];
+      decisionHistory?: JourneyEvidenceDecision[];
     };
   };
 }
@@ -152,7 +153,7 @@ function JourneyEvidenceReview({
   evidenceIndex: number;
   criterionId: string;
   decision?: JourneyEvidenceDecision;
-  onSaved: (decisions: JourneyEvidenceDecision[]) => void;
+  onSaved: (decisions: JourneyEvidenceDecision[], history: JourneyEvidenceDecision[]) => void;
 }) {
   const [status, setStatus] = useState<HumanStatus>(decision?.status ?? 'not_tested');
   const [comment, setComment] = useState(decision?.comment ?? '');
@@ -173,7 +174,7 @@ function JourneyEvidenceReview({
       });
       const payload = await response.json().catch(() => ({})) as JourneyRunResponse;
       if (!response.ok) throw new Error(String(response.status));
-      onSaved(payload.run.run?.decisions ?? []);
+      onSaved(payload.run.run?.decisions ?? [], payload.run.run?.decisionHistory ?? []);
       setSaved(true);
       requestAnimationFrame(() => groupRef.current?.focus());
     } catch {
@@ -228,13 +229,15 @@ function JourneyStepCard({
   step,
   index,
   decisions,
+  decisionHistory,
   onDecisionsSaved,
 }: {
   runId: string;
   step: JourneyStep;
   index: number;
   decisions: JourneyEvidenceDecision[];
-  onDecisionsSaved: (next: JourneyEvidenceDecision[]) => void;
+  decisionHistory: JourneyEvidenceDecision[];
+  onDecisionsSaved: (next: JourneyEvidenceDecision[], history: JourneyEvidenceDecision[]) => void;
 }) {
   const [screenshotUnavailable, setScreenshotUnavailable] = useState(false);
   const contextId = `journey-context-${step.stepId}`;
@@ -479,6 +482,7 @@ function JourneyStepCard({
             <ul className="mt-2 space-y-2 text-sm text-gray-700">
               {step.evidence.map((evidence, evidenceIndex) => (
                 <li key={`${evidence.selector}-${evidenceIndex}`}>
+                  {evidence.source && <p className="font-medium">{t(`journey.evidenceSource.${evidence.source}`)} — {t('journey.manualReview')}</p>}
                   <span className="font-medium">{evidence.selector}</span>
                   {evidence.context ? ` — ${evidence.context}` : ''}
                   {evidence.criterionIds.length > 0 ? ` (${evidence.criterionIds.join(', ')})` : ''}
@@ -500,6 +504,16 @@ function JourneyStepCard({
                       />
                     );
                   })}
+                  {decisionHistory.some((decision) => decision.stepId === step.stepId && decision.evidenceIndex === evidenceIndex) && (
+                    <details className="mt-2">
+                      <summary>{t('journey.decisionHistory')}</summary>
+                      <ul className="mt-1 space-y-1">
+                        {decisionHistory.filter((decision) => decision.stepId === step.stepId && decision.evidenceIndex === evidenceIndex).map((decision, index) => (
+                          <li key={index}>{decision.criterionId} — {t(`journeyDecisionStatus.${decision.status}`)} — {decision.reviewedAt ?? t('journey.decisionNotReviewed')}{decision.comment ? ` — ${decision.comment}` : ''}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -513,6 +527,7 @@ export default function JourneyRun() {
   const { runId } = useParams<{ runId: string }>();
   const [data, setData] = useState<JourneyRunResponse | null>(null);
   const [decisions, setDecisions] = useState<JourneyEvidenceDecision[]>([]);
+  const [decisionHistory, setDecisionHistory] = useState<JourneyEvidenceDecision[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -536,6 +551,7 @@ export default function JourneyRun() {
         if (!cancelled) {
           setData(response);
           setDecisions(response.run.run?.decisions ?? []);
+          setDecisionHistory(response.run.run?.decisionHistory ?? []);
         }
       })
       .catch(() => {
@@ -599,7 +615,8 @@ export default function JourneyRun() {
                 step={step}
                 index={index}
                 decisions={decisions}
-                onDecisionsSaved={setDecisions}
+                decisionHistory={decisionHistory}
+                onDecisionsSaved={(next, history) => { setDecisions(next); setDecisionHistory(history); }}
               />
             ))}
           </div>

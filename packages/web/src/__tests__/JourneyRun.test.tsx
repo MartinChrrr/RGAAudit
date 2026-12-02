@@ -144,7 +144,7 @@ describe('JourneyRun', () => {
                 url: 'https://example.com',
                 observedAt: '2026-10-21T10:00:30.000Z',
                 title: 'Accueil',
-                evidence: [{ selector: '#main', context: 'Contenu principal', criterionIds: ['1.1'] }],
+                evidence: [{ selector: 'document', context: 'Région dynamique modifiée', criterionIds: ['7.5'], source: 'context' }],
               }],
             },
           },
@@ -164,11 +164,12 @@ describe('JourneyRun', () => {
                 url: 'https://example.com',
                 observedAt: '2026-10-21T10:00:30.000Z',
                 title: 'Accueil',
-                evidence: [{ selector: '#main', context: 'Contenu principal', criterionIds: ['1.1'] }],
+                evidence: [{ selector: 'document', context: 'Région dynamique modifiée', criterionIds: ['7.5'], source: 'context' }],
               }],
               decisions: [{
-                stepId: 'step-1', evidenceIndex: 0, criterionId: '1.1', status: 'compliant', comment: 'Vérifié', reviewedAt: '2026-10-21T10:02:00.000Z',
+                stepId: 'step-1', evidenceIndex: 0, criterionId: '7.5', status: 'compliant', comment: 'Vérifié', reviewedAt: '2026-10-21T10:02:00.000Z',
               }],
+              decisionHistory: [{ stepId: 'step-1', evidenceIndex: 0, criterionId: '7.5', status: 'non_compliant', comment: 'Revue précédente', reviewedAt: '2026-10-21T10:01:00.000Z' }],
             },
           },
         }),
@@ -176,15 +177,18 @@ describe('JourneyRun', () => {
 
     renderJourney();
 
-    await waitFor(() => expect(screen.getByLabelText('Statut — étape step-1 — preuve 1 — critère 1.1')).toBeInTheDocument());
-    await user.selectOptions(screen.getByLabelText('Statut — étape step-1 — preuve 1 — critère 1.1'), 'compliant');
-    await user.type(screen.getByLabelText('Commentaire — étape step-1 — preuve 1 — critère 1.1'), 'Vérifié');
+    await waitFor(() => expect(screen.getByLabelText('Statut — étape step-1 — preuve 1 — critère 7.5')).toBeInTheDocument());
+    expect(screen.getByText(/Observation de contexte de la page/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Statut — étape step-1 — preuve 1 — critère 7.5'), 'compliant');
+    await user.type(screen.getByLabelText('Commentaire — étape step-1 — preuve 1 — critère 7.5'), 'Vérifié');
     await user.click(screen.getByRole('button', { name: 'Enregistrer la décision' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/journey-runs/run-001/decision', expect.objectContaining({
       method: 'PATCH',
-      body: expect.stringContaining('"criterionId":"1.1"'),
+      body: expect.stringContaining('"criterionId":"7.5"'),
     })));
     expect(await screen.findByText('Décision enregistrée.')).toBeInTheDocument();
+    await user.click(screen.getByText('Historique des décisions remplacées'));
+    expect(screen.getByText(/7.5 — Non conforme — 2026-10-21T10:01:00.000Z — Revue précédente/)).toBeInTheDocument();
   });
 });

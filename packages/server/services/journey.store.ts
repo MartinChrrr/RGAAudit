@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promi
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { JOURNEY_RUN_SCHEMA_VERSION, type JourneyDefinition, type JourneyEvidenceDecision, type JourneyRunState } from '../../core/journey/journey';
+import { appendJourneyObservationEvidence, JOURNEY_RUN_SCHEMA_VERSION, type JourneyDefinition, type JourneyEvidenceDecision, type JourneyRun, type JourneyRunState } from '../../core/journey/journey';
 import { config } from '../config';
 import { parseJourney } from './journey.validation';
 import { redactUrl } from '../security/url.redaction';
@@ -158,6 +158,7 @@ export function migrateJourneyRunState(value: unknown, expectedRunId: string): J
   const run = rawRun && isRecord(rawRun)
     ? {
       ...rawRun,
+      steps: (rawRun.steps as JourneyRun['steps']).map(appendJourneyObservationEvidence),
       ...(Array.isArray(rawRun.decisions)
         ? { decisions: rawRun.decisions.filter(isJourneyEvidenceDecision) }
         : {}),

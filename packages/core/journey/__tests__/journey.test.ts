@@ -106,6 +106,15 @@ describe('replayJourney', () => {
       after: expect.objectContaining({ selector: '#name', withinComponent: false }),
     });
     expect(run.steps[1].keyboard?.after?.focusVisible).toEqual(expect.any(Boolean));
+    expect(run.steps[1].keyboard?.criterionIds).toContain('12.8');
+    expect(run.steps[1].evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'keyboard', selector: '[focus-transition]', criterionIds: expect.arrayContaining(['12.8']), context: expect.stringContaining('#next → #name'), requiresHumanReview: true }),
+    ]));
+    expect(run.steps[0].evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'context', selector: 'document', criterionIds: expect.arrayContaining(['7.5']), requiresHumanReview: true }),
+    ]));
+    expect(run.steps[0].evidence[0].criterionIds).not.toContain('7.5');
+    expect(run.steps[3].keyboard?.criterionIds).not.toContain('12.8');
     expect(run.steps[1].keyboard?.viewport).toEqual(expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }));
     expect(run.steps[3].keyboard).toMatchObject({ key: 'Enter', componentSelector: '#name' });
     expect(run.steps[5].keyboard).toMatchObject({

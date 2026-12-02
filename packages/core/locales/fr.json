@@ -211,6 +211,12 @@
     "saveDecision": "Enregistrer la décision",
     "savingDecision": "Enregistrement…",
     "decisionSaved": "Décision enregistrée.",
+    "decisionHistory": "Historique des décisions remplacées",
+    "decisionNotReviewed": "Non revu",
+    "evidenceSource": {
+      "context": "Observation de contexte de la page",
+      "keyboard": "Observation de transition clavier"
+    },
     "decisionSaveError": "Impossible d’enregistrer la décision.",
     "humanStatuses": {
       "notTested": "Non testé",
@@ -631,6 +637,29 @@
     "journeyDecision": "Décision humaine",
     "journeyNoEvidence": "Aucune preuve observée pour cette étape.",
     "journeyNoDecision": "Aucune décision humaine enregistrée",
+    "reviewTitle": "Preuves et décisions humaines par critère",
+    "reviewDescription": "Les observations candidates orientent la revue. Seule la décision humaine conclut le critère ; son historique reste consultable.",
+    "reviewProofs": "Preuves observées",
+    "reviewLimits": "Limites",
+    "reviewHumanChecks": "Vérifications humaines",
+    "reviewSource": "Source de l’observation",
+    "reviewPosition": "Élément {position}",
+    "reviewSources": {
+      "images": "Inventaire images",
+      "frames": "Inventaire cadres",
+      "media": "Inventaire médias",
+      "specialized": "Inventaire spécialisé",
+      "unknown": "Source non renseignée"
+    },
+    "reviewStates": {
+      "observed": "Signal observé",
+      "missing": "Information non observée",
+      "not_applicable": "Non-applicabilité candidate à confirmer",
+      "to_review": "À examiner",
+      "proof": "Preuve candidate",
+      "violation": "Anomalie candidate",
+      "manual": "Vérification humaine nécessaire"
+    },
     "htmlFormField": "Champ",
     "htmlFormLabel": "Libellé",
     "htmlFormHelp": "Aide / instruction",
